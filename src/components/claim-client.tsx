@@ -4,7 +4,8 @@ import Link from "next/link";
 import { isAddress } from "viem";
 import type { AppResource, UserKeyring } from "@anomaorg/anoma-app-sdk";
 import { useApp } from "./app-state";
-import { Badge, Button, Card, CardTitle, ErrorBox, PrivacyCompare, ProgressSteps, TxLink, cn } from "./ui";
+import { Badge, Button, Card, CardTitle, Dot, ErrorBox, PrivacyCompare, ProgressSteps, TxLink, cn, inputCls } from "./ui";
+import { IconAlert, IconCheck, IconEye, IconLock, IconShield, IconWallet } from "./icons";
 import { buildTransfer, fetchShieldedState, getBscChain, keyringFromSeed, registerDiscoveryKey, submitAndWait, type LiveChain, type ProgressStatus, type ShieldedState } from "@/lib/anoma";
 import { decodeSeed, formatUnits, parseUnits } from "@/lib/encoding";
 import { simulateProving, fakeTxHash } from "@/lib/store";
@@ -19,18 +20,84 @@ export function ClaimClient({ seed, search }: { seed: string; search: Record<str
 
 function Shell({ children, preview }: { children: React.ReactNode; preview?: boolean }) {
   return (
-    <div className="mx-auto w-full max-w-2xl space-y-5 px-4 py-8 sm:px-6">
+    <div className="mx-auto w-full max-w-2xl space-y-5 px-4 py-8 sm:px-6 sm:py-12">
       {preview ? (
-        <div className="rounded-xl border border-amber-400/40 bg-amber-400/15 p-3 text-center text-sm font-semibold text-amber-200">
+        <div className="rounded-2xl border border-amber-400/40 bg-[repeating-linear-gradient(135deg,rgba(251,191,36,0.16)_0_12px,rgba(251,191,36,0.08)_12px_24px)] p-3 text-center text-sm font-semibold text-amber-200">
           PREVIEW MODE · SIMULATED claim link — no real funds, nothing is sent on BNB Chain.
         </div>
       ) : null}
       {children}
       <Card>
-        <CardTitle hint="Your claim never links your wallet to the giveaway creator.">What BscScan sees vs what stays private</CardTitle>
+        <CardTitle icon={<IconEye className="h-5 w-5" />} hint="Your claim never links your wallet to the giveaway creator.">What BscScan sees vs what stays private</CardTitle>
         <PrivacyCompare compact />
       </Card>
-      <p className="text-center text-xs text-zinc-500">Powered by <a className="underline" href="https://anomapay.app" target="_blank" rel="noreferrer">AnomaPay</a> on BNB Chain · <Link className="underline" href="/">Create your own private giveaway</Link></p>
+      <p className="text-center text-xs text-zinc-500">Powered by <a className="underline decoration-white/20 underline-offset-2 hover:text-zinc-300" href="https://anomapay.app" target="_blank" rel="noreferrer">AnomaPay</a> on BNB Chain · <Link className="underline decoration-white/20 underline-offset-2 hover:text-zinc-300" href="/">Create your own private giveaway</Link></p>
+    </div>
+  );
+}
+
+function EnvelopeHero({ amount, symbol, title, label, preview, state }: { amount: string | null; symbol?: string; title?: string; label: string; preview?: boolean; state: "loading" | "ready" | "claimed" | "empty" }) {
+  const tone = preview ? "from-amber-300/25 via-amber-200/5" : "from-emerald-400/25 via-cyan-300/5";
+  return (
+    <div className="relative overflow-hidden rounded-3xl border border-white/10 bg-[#0A0F17] px-5 pb-6 pt-8 text-center">
+      <div aria-hidden className={cn("absolute inset-x-0 top-0 h-48 bg-gradient-to-b to-transparent", tone)} />
+      <div aria-hidden className="absolute left-1/2 top-10 h-40 w-40 -translate-x-1/2 rounded-full bg-emerald-400/20 blur-3xl" />
+      <div className="relative mx-auto w-fit">
+        <div className={cn("vd-float relative flex h-24 w-32 items-center justify-center", state === "claimed" && "[animation:none]")}>
+          <svg viewBox="0 0 128 96" className="absolute inset-0 h-full w-full drop-shadow-[0_18px_40px_rgba(16,185,129,0.35)]" aria-hidden>
+            <defs>
+              <linearGradient id="envb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#12324a" /><stop offset="1" stopColor="#0b1a24" /></linearGradient>
+              <linearGradient id="envs" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#34d399" /><stop offset="1" stopColor="#22d3ee" /></linearGradient>
+            </defs>
+            <rect x="4" y="16" width="120" height="76" rx="12" fill="url(#envb)" stroke="url(#envs)" strokeOpacity=".6" />
+            <path d={state === "claimed" ? "M6 20 L64 -8 L122 20" : "M6 20 L64 60 L122 20"} fill="none" stroke="url(#envs)" strokeWidth="2" strokeLinejoin="round" />
+            <path d="M6 88 L50 52 M122 88 L78 52" stroke="#ffffff" strokeOpacity=".08" strokeWidth="2" />
+          </svg>
+          <span className={cn("relative mt-6 flex h-9 w-9 items-center justify-center rounded-full border shadow-[0_0_24px_rgba(243,186,47,0.55)]", state === "claimed" ? "border-emerald-300/60 bg-emerald-400 text-zinc-950" : "border-[#F7CF6A]/70 bg-gradient-to-b from-[#F7CF6A] to-[#C99412] text-zinc-950")}>
+            {state === "claimed" ? <IconCheck className="h-4 w-4" /> : <IconLock className="h-4 w-4" />}
+          </span>
+        </div>
+      </div>
+      <p className="relative mt-5 font-mono text-[11px] font-semibold uppercase tracking-[0.24em] text-zinc-400">{label}</p>
+      {title ? <p className="relative mt-1 text-sm text-zinc-400">{title}</p> : null}
+      <p className={cn("vd-num relative mt-3 text-5xl font-bold leading-none tracking-tight text-white sm:text-6xl", state === "loading" && "animate-pulse text-zinc-600")}>
+        {amount ?? "•••"} {symbol ? <span className="text-2xl font-semibold text-zinc-500 sm:text-3xl">{symbol}</span> : null}
+      </p>
+      <div className="relative mt-5 flex flex-wrap items-center justify-center gap-2">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3 py-1 text-xs font-semibold text-emerald-200"><IconShield className="h-3.5 w-3.5" />Zero wallet exposure to the giveaway host</span>
+        {preview ? <Badge tone="amber">Preview · Simulated</Badge> : <Badge tone="green"><Dot tone="green" />Live · BSC</Badge>}
+      </div>
+    </div>
+  );
+}
+
+function Receipt({ amount, dest, destination, tx, simulated }: { amount: string; dest: Dest; destination?: string; tx: string | null; simulated?: boolean }) {
+  const rows: [string, React.ReactNode, boolean][] = [
+    ["Amount received", <span key="a" className="vd-num font-semibold text-white">{amount}</span>, true],
+    ["Destination", dest === "pay" ? "AnomaPay Pay Address (shielded)" : "BSC wallet " + (destination ? destination.slice(0, 6) + "…" + destination.slice(-4) : ""), true],
+    ["Giveaway host sees your wallet", "Never", true],
+    ["Link to the host on BscScan", "None", true],
+    ["Your amount on BscScan", dest === "pay" ? "Hidden" : "Withdrawal only", dest === "pay"],
+  ];
+  return (
+    <div className={cn("vd-fade-up overflow-hidden rounded-2xl border", simulated ? "border-amber-400/30 bg-amber-400/[0.04]" : "border-emerald-400/30 bg-emerald-400/[0.04]")}>
+      <div className="flex items-center justify-between gap-2 px-4 py-3">
+        <p className={cn("flex items-center gap-2 font-display text-lg font-semibold", simulated ? "text-amber-100" : "text-emerald-200")}><IconCheck className="h-5 w-5" />Claimed ✓</p>
+        <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-zinc-500">Privacy receipt{simulated ? " · simulated" : ""}</span>
+      </div>
+      <div className="vd-perf mx-4" />
+      <dl className="space-y-2.5 px-4 py-4 text-sm">
+        {rows.map(([k, v, good]) => (
+          <div key={k} className="flex items-center justify-between gap-3">
+            <dt className="text-zinc-400">{k}</dt>
+            <dd className={cn("text-right", good ? "text-emerald-200" : "text-zinc-300")}>{v}</dd>
+          </div>
+        ))}
+        <div className="flex items-center justify-between gap-3 border-t border-white/[0.06] pt-2.5">
+          <dt className="text-zinc-400">Transaction</dt>
+          <dd><TxLink hash={tx} simulated={simulated} /></dd>
+        </div>
+      </dl>
     </div>
   );
 }
@@ -38,19 +105,19 @@ function Shell({ children, preview }: { children: React.ReactNode; preview?: boo
 function DestinationForm({ dest, setDest, value, setValue, disabled, error }: { dest: Dest; setDest: (d: Dest) => void; value: string; setValue: (v: string) => void; disabled?: boolean; error?: string | null }) {
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 gap-1 rounded-2xl border border-white/10 bg-black/40 p-1" role="tablist" aria-label="Where to receive">
         {([
-          ["pay", "Claim privately", "To my AnomaPay Pay Address. Stays shielded."],
-          ["evm", "Withdraw to wallet", "To any BSC 0x address. Creator never learns it."],
-        ] as const).map(([k, t, d]) => (
-          <button key={k} disabled={disabled} onClick={() => setDest(k)} className={cn("rounded-xl border p-3 text-left transition", dest === k ? "border-emerald-400/50 bg-emerald-400/10" : "border-white/10 bg-black/30 hover:border-white/20")}>
-            <p className="text-sm font-semibold text-white">{t}</p>
-            <p className="mt-0.5 text-xs text-zinc-400">{d}</p>
+          ["pay", "Claim to AnomaPay Pay Address", "Stays fully shielded", IconShield],
+          ["evm", "Withdraw to any 0x BSC Wallet", "Host never learns it", IconWallet],
+        ] as const).map(([k, t, d, Ic]) => (
+          <button key={k} role="tab" aria-selected={dest === k} disabled={disabled} onClick={() => setDest(k)} className={cn("rounded-xl px-3 py-2.5 text-left transition", dest === k ? "bg-white/[0.08] shadow-[inset_0_0_0_1px_rgba(52,211,153,0.4)]" : "hover:bg-white/[0.03]")}>
+            <p className={cn("flex items-center gap-1.5 text-[13px] font-semibold leading-tight", dest === k ? "text-white" : "text-zinc-400")}><Ic className={cn("h-4 w-4 shrink-0", dest === k ? "text-emerald-300" : "text-zinc-600")} />{t}</p>
+            <p className="mt-0.5 pl-5.5 text-[11px] text-zinc-500">{d}</p>
           </button>
         ))}
       </div>
-      <input value={value} onChange={(e) => setValue(e.target.value.trim())} disabled={disabled} placeholder={dest === "pay" ? "Paste your AnomaPay Pay Address" : "0x… your BSC wallet address"} className="w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2.5 font-mono text-sm text-white placeholder:font-sans placeholder:text-zinc-600" />
-      {dest === "pay" ? <p className="text-xs text-zinc-500">No AnomaPay account yet? Create one free at <a className="underline" href="https://anomapay.app" target="_blank" rel="noreferrer">anomapay.app</a> and copy your Pay Address.</p> : null}
+      <input value={value} onChange={(e) => setValue(e.target.value.trim())} disabled={disabled} placeholder={dest === "pay" ? "Paste your AnomaPay Pay Address" : "0x… your BSC wallet address"} aria-label={dest === "pay" ? "AnomaPay Pay Address" : "BSC wallet address"} className={cn(inputCls, "h-12 font-mono placeholder:font-sans")} />
+      {dest === "pay" ? <p className="text-xs text-zinc-500">No AnomaPay account yet? Create one free at <a className="underline" href="https://anomapay.app" target="_blank" rel="noreferrer">anomapay.app</a> and copy your Pay Address.</p> : <p className="text-xs text-zinc-500">BscScan will show a withdrawal from the AnomaPay pool to this wallet, never who sent it.</p>}
       {error ? <p className="text-xs text-rose-300">{error}</p> : null}
     </div>
   );
@@ -105,7 +172,7 @@ function LiveClaim({ seed }: { seed: string }) {
   }, [state, bal, tx, load]);
 
   if (!seedBytes) {
-    return <Shell><Card><CardTitle>Invalid claim link</CardTitle><p className="text-sm text-zinc-400">This link is malformed. Ask the creator to resend it.</p></Card></Shell>;
+    return <Shell><Card><CardTitle icon={<IconAlert className="h-5 w-5" />}>Invalid claim link</CardTitle><p className="text-sm text-zinc-400">This link is malformed. Ask the creator to resend it.</p></Card></Shell>;
   }
 
   const claim = async () => {
@@ -134,33 +201,32 @@ function LiveClaim({ seed }: { seed: string }) {
 
   const sending = !!status && status !== "completed" && status !== "failed";
 
+  const heroState = tx ? "claimed" : loading && !state ? "loading" : bal ? "ready" : "empty";
   return (
     <Shell>
+      <EnvelopeHero
+        state={heroState}
+        label={tx ? "Envelope opened" : bal ? "You won a private giveaway" : loading ? "Unsealing your envelope" : "Sealed envelope"}
+        amount={tx ? claimedAmount?.split(" ")[0] ?? null : bal ? formatUnits(bal.raw, bal.token.decimals) : null}
+        symbol={tx ? claimedAmount?.split(" ")[1] : bal?.token.symbol}
+      />
       <Card>
-        <CardTitle hint="Someone sent you a private reward with AnomaPay." right={<Badge tone="green">Live · BSC</Badge>}>🎁 You won a private giveaway</CardTitle>
-        {loading && !state ? <p className="text-sm text-zinc-400">Unlocking your one-time private address…</p> : null}
+        {loading && !state ? <p className="flex items-center gap-2 text-sm text-zinc-400"><span className="h-2 w-2 animate-pulse rounded-full bg-cyan-300" />Unlocking your one-time private address…</p> : null}
         <ErrorBox>{loadErr}</ErrorBox>
         {tx ? (
-          <div className="space-y-2 rounded-xl border border-emerald-400/30 bg-emerald-400/[0.06] p-4">
-            <p className="text-lg font-semibold text-emerald-200">Claimed ✓ {claimedAmount}</p>
-            <p className="text-sm text-zinc-300">{dest === "pay" ? "Sent privately to your AnomaPay account." : "Withdrawn to your wallet."} Transaction: <TxLink hash={tx} /></p>
-          </div>
+          <Receipt amount={claimedAmount ?? ""} dest={dest} destination={value} tx={tx} />
         ) : state && bal ? (
           <div className="space-y-4">
-            <div className="rounded-xl border border-white/10 bg-black/30 p-4 text-center">
-              <p className="text-xs uppercase tracking-wider text-zinc-500">Ready to claim</p>
-              <p className="mt-1 text-4xl font-bold text-white">{formatUnits(bal.raw, bal.token.decimals)} <span className="text-2xl text-zinc-400">{bal.token.symbol}</span></p>
-              <p className="mt-1 text-xs text-zinc-500">A small AnomaPay network fee is deducted when you claim.</p>
-            </div>
             <DestinationForm dest={dest} setDest={setDest} value={value} setValue={setValue} disabled={sending || !!busy} error={destErr} />
-            <Button onClick={claim} disabled={sending || !!busy || !value} className="w-full">{busy ?? (dest === "pay" ? "Claim privately" : "Withdraw to my wallet")}</Button>
+            <Button size="lg" onClick={claim} disabled={sending || !!busy || !value} className="w-full"><IconLock className="h-4 w-4" />{busy ?? (dest === "pay" ? "Claim privately" : "Withdraw to my wallet")}</Button>
+            <p className="text-center text-[11px] text-zinc-500">A small AnomaPay network fee is deducted when you claim.</p>
           </div>
         ) : state && !bal ? (
           <div className="space-y-3 text-sm text-zinc-400">
             {!state.synced ? (
               <p className="rounded-xl border border-cyan-400/20 bg-cyan-400/[0.05] p-3 text-cyan-100">The AnomaPay indexer is still scanning for this link{state.syncDelay ? " (" + state.syncDelay.toLocaleString() + " blocks to go)" : ""}. This page retries every 10 seconds.</p>
             ) : (
-              <p>Nothing to claim on this link. It was already claimed, or the creator&apos;s funding transaction has not settled yet.</p>
+              <p className="rounded-xl border border-white/10 bg-black/30 p-3">Nothing to claim on this link. It was already claimed, or the creator&apos;s funding transaction has not settled yet.</p>
             )}
             <Button variant="secondary" onClick={() => void load()} disabled={loading}>{loading ? "Checking…" : "Check again"}</Button>
           </div>
@@ -206,24 +272,19 @@ function PreviewClaim({ seed, search }: { seed: string; search: Record<string, s
   const sending = !!status && status !== "completed";
   return (
     <Shell preview>
-      <Card className="border-amber-400/20">
-        <CardTitle hint={title} right={<Badge tone="amber">Preview · Simulated</Badge>}>🎁 You won a private giveaway</CardTitle>
+      <EnvelopeHero preview state={claimed ? "claimed" : "ready"} label={claimed ? "Envelope opened" : "You won a private giveaway"} title={title} amount={formatUnits(amount, decimals)} symbol={symbol} />
+      <Card className="!border-amber-400/20">
         {claimed ? (
-          <div className="space-y-2 rounded-xl border border-amber-400/30 bg-amber-400/[0.06] p-4">
-            <p className="text-lg font-semibold text-amber-100">Claimed ✓ {formatUnits(amount, decimals)} {symbol} (simulated)</p>
-            <p className="text-sm text-zinc-300">{claimed.kind === "pay" ? "Sent privately to a Pay Address." : "Withdrawn to " + claimed.destination.slice(0, 10) + "…"} Tx: <TxLink hash={claimed.tx} simulated /></p>
+          <div className="space-y-3">
+            <Receipt simulated amount={formatUnits(amount, decimals) + " " + symbol + " (simulated)"} dest={claimed.kind} destination={claimed.destination} tx={claimed.tx} />
             <p className="text-xs text-zinc-500">On real BSC, this claim reveals only the withdrawal edge (if you withdraw), never who sent it or which giveaway it came from.</p>
           </div>
         ) : (
           <div className="space-y-4">
-            <div className="rounded-xl border border-white/10 bg-black/30 p-4 text-center">
-              <p className="text-xs uppercase tracking-wider text-zinc-500">Ready to claim (simulated)</p>
-              <p className="mt-1 text-4xl font-bold text-white">{formatUnits(amount, decimals)} <span className="text-2xl text-zinc-400">{symbol}</span></p>
-            </div>
             <DestinationForm dest={dest} setDest={setDest} value={value} setValue={setValue} disabled={sending} error={destErr} />
             <div className="flex flex-wrap gap-2">
-              <Button onClick={claim} disabled={sending || !value} className="flex-1">{dest === "pay" ? "Simulate private claim" : "Simulate withdrawal"}</Button>
-              <Button variant="secondary" onClick={fill} disabled={sending}>Use a demo {dest === "pay" ? "Pay Address" : "0x address"}</Button>
+              <Button size="lg" variant="gold" onClick={claim} disabled={sending || !value} className="flex-1"><IconLock className="h-4 w-4" />{dest === "pay" ? "Simulate private claim" : "Simulate withdrawal"}</Button>
+              <Button size="lg" variant="secondary" onClick={fill} disabled={sending}>Use a demo {dest === "pay" ? "Pay Address" : "0x address"}</Button>
             </div>
           </div>
         )}

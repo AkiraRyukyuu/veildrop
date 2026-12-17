@@ -3,7 +3,8 @@ import { useEffect, useMemo, useState } from "react";
 import type { Address } from "viem";
 import type { TokenRegistry } from "@anomaorg/anoma-app-sdk";
 import { useApp } from "./app-state";
-import { Badge, Button, Card, CardTitle, CopyButton, ErrorBox, ProgressSteps, TxLink } from "./ui";
+import { Badge, Button, Card, CardTitle, CopyButton, Dot, ErrorBox, ProgressSteps, TxLink, cn, inputCls } from "./ui";
+import { IconRefresh, IconShield, IconWallet } from "./icons";
 import { giveawayTokens, submitAndWait, type ProgressStatus } from "@/lib/anoma";
 import { approvePermit2, buildShieldParameters, erc20Balance, permit2Allowance } from "@/lib/wallet";
 import { formatUnits, parseUnits, shortAddr } from "@/lib/encoding";
@@ -21,12 +22,31 @@ export function AccountPanel() {
 
 function PayAddressRow({ value, simulated }: { value: string | null; simulated?: boolean }) {
   return (
-    <div className="rounded-xl border border-white/10 bg-black/30 p-3">
-      <div className="mb-1 flex items-center justify-between gap-2">
-        <span className="text-xs uppercase tracking-wider text-zinc-500">Your AnomaPay Pay Address{simulated ? " (demo)" : ""}</span>
+    <div className="vd-inset rounded-2xl p-3.5">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <span className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-zinc-500">
+          <Dot tone={simulated ? "amber" : "green"} />AnomaPay Pay Address{simulated ? " · demo" : ""}
+        </span>
         {value ? <CopyButton value={value} /> : null}
       </div>
-      <p className="break-all font-mono text-xs leading-relaxed text-zinc-200">{value ?? "Deriving…"}</p>
+      <p className="line-clamp-2 break-all font-mono text-[11px] leading-relaxed text-zinc-300" title={value ?? undefined}>{value ?? "Deriving…"}</p>
+    </div>
+  );
+}
+
+function BalanceTile({ symbol, amount, usd, simulated, loading }: { symbol: string; amount: string; usd?: number; simulated?: boolean; loading?: boolean }) {
+  return (
+    <div className="relative overflow-hidden rounded-2xl border border-white/[0.08] bg-gradient-to-b from-white/[0.05] to-transparent p-4">
+      <div aria-hidden className={cn("absolute -right-8 -top-8 h-24 w-24 rounded-full blur-2xl", symbol === "USDT" ? "bg-emerald-400/15" : "bg-cyan-400/15")} />
+      <div className="relative flex items-center justify-between">
+        <span className="flex items-center gap-2 text-xs font-semibold text-zinc-400">
+          <span className={cn("flex h-5 w-5 items-center justify-center rounded-full text-[9px] font-bold text-zinc-950", symbol === "USDT" ? "bg-emerald-400" : "bg-sky-400")}>{symbol === "USDT" ? "₮" : "$"}</span>
+          Shielded {symbol}
+        </span>
+        {simulated ? <span className="text-[10px] font-semibold text-amber-300">SIM</span> : <IconShield className="h-3.5 w-3.5 text-emerald-400/70" />}
+      </div>
+      <p className={cn("vd-num relative mt-3 truncate text-[28px] font-semibold leading-none text-white", loading && "animate-pulse text-zinc-500")}>{amount}</p>
+      <p className="relative mt-1.5 text-[11px] text-zinc-500">{usd ? "≈ $" + usd.toFixed(2) : symbol + " · BNB Chain"}</p>
     </div>
   );
 }
@@ -64,12 +84,16 @@ function LiveAccount() {
   if (!address || !payAddress) {
     return (
       <Card>
-        <CardTitle hint="Connect OKX Wallet or MetaMask on BNB Chain. One free signature derives your private AnomaPay account in this browser.">1 · Unlock your private account</CardTitle>
-        <div className="flex flex-wrap items-center gap-3">
-          <Button disabled={connecting} onClick={async () => { const l = wallets.length ? wallets : await scanWallets(); if (l[0]) void connect(l[0]); }}>
-            {connecting ? "Check your wallet…" : "Connect wallet & unlock"}
+        <CardTitle step="Step 01" icon={<IconWallet className="h-5 w-5" />} hint="Connect OKX Wallet or MetaMask on BNB Chain. One free signature derives your private AnomaPay account in this browser.">Unlock your private account</CardTitle>
+        <div className="vd-inset rounded-2xl p-5">
+          <div className="grid gap-3 text-sm text-zinc-400 sm:grid-cols-3">
+            {[["No gas", "Just a signature"], ["Deterministic", "Same wallet → same account"], ["Local keys", "Never leave your browser"]].map(([a, b]) => (
+              <div key={a}><p className="font-semibold text-zinc-200">{a}</p><p className="text-xs">{b}</p></div>
+            ))}
+          </div>
+          <Button size="lg" className="mt-5 w-full" disabled={connecting} onClick={async () => { const l = wallets.length ? wallets : await scanWallets(); if (l[0]) void connect(l[0]); }}>
+            <IconWallet className="h-4 w-4" />{connecting ? "Check your wallet…" : "Connect wallet & unlock"}
           </Button>
-          <span className="text-xs text-zinc-500">No gas. Same wallet + same signature = same shielded account after reload.</span>
         </div>
         <div className="mt-3 space-y-2">
           <ErrorBox>{connectError}</ErrorBox>
@@ -112,45 +136,43 @@ function LiveAccount() {
 
   return (
     <Card>
-      <CardTitle hint="Shield USDT or USDC from your BSC wallet into your private AnomaPay balance. Giveaways are paid from this balance." right={<Badge tone="green">Live · BSC</Badge>}>1 · Your private balance</CardTitle>
+      <CardTitle step="Step 01" icon={<IconShield className="h-5 w-5" />} hint="Giveaways are paid from this private balance." right={<Badge tone="green"><Dot tone="green" />Live · BSC</Badge>}>Private balance</CardTitle>
       <div className="space-y-4">
         <PayAddressRow value={payAddress} />
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-2 gap-3">
           {tokens.map((t) => {
             const b = shielded?.balances.find((x) => x.token.address.toLowerCase() === t.address.toLowerCase());
-            return (
-              <div key={t.address} className="rounded-xl border border-white/10 bg-black/30 p-3">
-                <p className="text-xs text-zinc-500">Shielded {t.symbol}</p>
-                <p className="mt-1 text-2xl font-semibold text-white">{b ? formatUnits(b.raw, t.decimals) : shieldedLoading ? "…" : "0"}</p>
-                {b?.usd ? <p className="text-xs text-zinc-500">≈ ${b.usd.toFixed(2)}</p> : null}
-              </div>
-            );
+            return <BalanceTile key={t.address} symbol={t.symbol} amount={b ? formatUnits(b.raw, t.decimals) : shieldedLoading ? "…" : "0"} usd={b?.usd} loading={shieldedLoading && !b} />;
           })}
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500">
-          <Button variant="secondary" className="px-3 py-1 text-xs" onClick={() => void refreshShielded()} disabled={shieldedLoading}>{shieldedLoading ? "Refreshing…" : "Refresh balance"}</Button>
-          {shielded && !shielded.synced ? <Badge tone="amber">Indexer still scanning for your key{shielded.syncDelay ? " · " + shielded.syncDelay.toLocaleString() + " blocks behind" : ""}</Badge> : null}
-          {shielded?.synced ? <Badge tone="green">Indexer synced</Badge> : null}
+          <Button variant="secondary" size="sm" onClick={() => void refreshShielded()} disabled={shieldedLoading}><IconRefresh className={cn("h-3.5 w-3.5", shieldedLoading && "animate-spin")} />{shieldedLoading ? "Refreshing" : "Refresh"}</Button>
+          {shielded && !shielded.synced ? <Badge tone="amber">Indexer scanning{shielded.syncDelay ? " · " + shielded.syncDelay.toLocaleString() + " blocks" : ""}</Badge> : null}
+          {shielded?.synced ? <Badge tone="green"><Dot tone="green" />Indexer synced</Badge> : null}
         </div>
         <ErrorBox>{shieldedError}</ErrorBox>
 
-        <div className="rounded-xl border border-white/10 p-4">
-          <p className="mb-3 text-sm font-semibold text-white">Shield (deposit) from {shortAddr(address, 6, 4)}</p>
-          <div className="flex flex-col gap-3 sm:flex-row">
-            <select value={token?.address ?? ""} onChange={(e) => setTokenAddr(e.target.value)} className="rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-sm text-white">
+        <div className="rounded-2xl border border-white/[0.08] bg-black/20 p-4">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <p className="text-sm font-semibold text-white">Shield from wallet</p>
+            <span className="font-mono text-[11px] text-zinc-500">{shortAddr(address, 6, 4)}</span>
+          </div>
+          <div className="grid grid-cols-[7rem_1fr] gap-2">
+            <select value={token?.address ?? ""} onChange={(e) => setTokenAddr(e.target.value)} className={inputCls}>
               {tokens.map((t) => <option key={t.address} value={t.address}>{t.symbol}</option>)}
             </select>
-            <input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" placeholder="Amount, e.g. 5" className="flex-1 rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-sm text-white placeholder:text-zinc-600" />
-            {needsApproval ? (
-              <Button onClick={doApprove} disabled={!!busy}>Approve {token?.symbol} (one-time)</Button>
-            ) : (
-              <Button onClick={doShield} disabled={!!busy || !qty || !!amountErr || (walletBal !== null && qty !== null && qty > walletBal)}>Sign & shield</Button>
-            )}
+            <input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" placeholder="0.00" className={cn(inputCls, "vd-num text-base")} />
           </div>
-          <div className="mt-2 flex flex-wrap gap-3 text-xs text-zinc-500">
-            <span>Wallet balance: {walletBal !== null && token ? formatUnits(walletBal, token.decimals) + " " + token.symbol : "…"}</span>
-            {needsApproval ? <span className="text-amber-300">First deposit needs a one-time ERC-20 approval to Permit2 (costs a little BNB gas).</span> : <span>Gasless for you: a Permit2 signature, AnomaPay relays the transaction.</span>}
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-500">
+            <span>Wallet: <span className="vd-num text-zinc-300">{walletBal !== null && token ? formatUnits(walletBal, token.decimals) : "…"}</span> {token?.symbol}</span>
+            {walletBal !== null && token && walletBal > 0n ? <button className="font-semibold text-emerald-300 hover:text-emerald-200" onClick={() => setAmount(formatUnits(walletBal, token.decimals, token.decimals).replace(/,/g, ""))}>Max</button> : null}
           </div>
+          {needsApproval ? (
+            <Button size="lg" variant="gold" className="mt-3 w-full" onClick={doApprove} disabled={!!busy}>Approve {token?.symbol} for Permit2 · one-time</Button>
+          ) : (
+            <Button size="lg" className="mt-3 w-full" onClick={doShield} disabled={!!busy || !qty || !!amountErr || (walletBal !== null && qty !== null && qty > walletBal)}><IconShield className="h-4 w-4" />Sign & shield</Button>
+          )}
+          <p className="mt-2 text-[11px] text-zinc-500">{needsApproval ? "First deposit needs a one-time ERC-20 approval to Permit2 (a little BNB gas)." : "Gasless for you: a Permit2 signature, AnomaPay relays the transaction."}</p>
           {amountErr ? <p className="mt-2 text-xs text-rose-300">{amountErr}</p> : null}
           {busy ? <p className="mt-3 text-sm text-cyan-200">{busy}</p> : null}
           <div className="mt-3 space-y-3">
@@ -185,27 +207,22 @@ function PreviewAccount() {
   };
 
   return (
-    <Card className="border-amber-400/20">
-      <CardTitle hint="Demo creator account with simulated funds. Nothing here touches BNB Chain." right={<Badge tone="amber">Preview · Simulated</Badge>}>1 · Your private balance</CardTitle>
+    <Card className="!border-amber-400/20">
+      <CardTitle step="Step 01" icon={<IconShield className="h-5 w-5" />} hint="Demo creator with simulated funds. Nothing touches BNB Chain." right={<Badge tone="amber">Preview · Simulated</Badge>}>Private balance</CardTitle>
       <div className="space-y-4">
         <PayAddressRow value={previewPayAddress} simulated />
-        <div className="grid gap-3 sm:grid-cols-2">
-          {PREVIEW_TOKENS.map((t) => (
-            <div key={t.symbol} className="rounded-xl border border-white/10 bg-black/30 p-3">
-              <p className="text-xs text-zinc-500">Shielded {t.symbol} <span className="text-amber-300">(simulated)</span></p>
-              <p className="mt-1 text-2xl font-semibold text-white">{formatUnits(BigInt(preview.balances[t.symbol] ?? "0"), t.decimals)}</p>
-            </div>
-          ))}
+        <div className="grid grid-cols-2 gap-3">
+          {PREVIEW_TOKENS.map((t) => <BalanceTile key={t.symbol} symbol={t.symbol} amount={formatUnits(BigInt(preview.balances[t.symbol] ?? "0"), t.decimals)} simulated />)}
         </div>
-        <div className="rounded-xl border border-white/10 p-4">
-          <p className="mb-3 text-sm font-semibold text-white">Simulated shield (deposit)</p>
-          <div className="flex flex-col gap-3 sm:flex-row">
-            <select value={sym} onChange={(e) => setSym(e.target.value)} className="rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-sm text-white">
+        <div className="rounded-2xl border border-white/[0.08] bg-black/20 p-4">
+          <p className="mb-3 text-sm font-semibold text-white">Simulated shield</p>
+          <div className="grid grid-cols-[7rem_1fr] gap-2">
+            <select value={sym} onChange={(e) => setSym(e.target.value)} className={inputCls}>
               {PREVIEW_TOKENS.map((t) => <option key={t.symbol}>{t.symbol}</option>)}
             </select>
-            <input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" placeholder="Amount, e.g. 50" className="flex-1 rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-sm text-white placeholder:text-zinc-600" />
-            <Button onClick={shield} disabled={!!status && status !== "completed"}>Simulate shield</Button>
+            <input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" placeholder="0.00" className={cn(inputCls, "vd-num text-base")} />
           </div>
+          <Button size="lg" className="mt-3 w-full" onClick={shield} disabled={!!status && status !== "completed"}><IconShield className="h-4 w-4" />Simulate shield</Button>
           <div className="mt-3 space-y-3">
             <ProgressSteps status={status} startedAt={startedAt} simulated />
             {tx ? <p className="text-sm text-amber-200">Simulated ✓ <TxLink hash={tx} simulated /></p> : null}

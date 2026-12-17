@@ -11,6 +11,7 @@ type Ctx = {
   refreshClaims: () => Promise<void>;
   checking: boolean;
   checkError: string | null;
+  importGiveaways: (data: unknown) => Promise<{ added: number; updated: number; skipped: number }>;
 };
 const GCtx = createContext<Ctx | null>(null);
 export const useGiveaways = () => {
@@ -67,6 +68,33 @@ export function GiveawaysProvider({ children }: { children: ReactNode }) {
     } finally { setChecking(false); }
   }, [mode, live, persistLive]);
 
+  const importGiveaways = useCallback(async (data: unknown) => {
+    const raw = (data && typeof data === "object" && !Array.isArray(data) && Array.isArray((data as { giveaways?: unknown }).giveaways))
+      ? (data as { giveaways: unknown[] }).giveaways
+      : Array.isArray(data) ? data : null;
+    if (!raw) throw new Error("Not a VeilDrop backup file (expected a giveaways list)");
+    const valid = raw.filter(isGiveaway);
+    const mine = valid.filter((x) => x.mode === mode);
+    if (mode === "live" && (!keyring || !payAddress) && mine.length) throw new Error("Connect & unlock your wallet before importing live giveaways");
+    const current = mode === "live" ? live : preview.giveaways;
+    let added = 0, updated = 0;
+    const byId = new Map(current.map((x) => [x.id, x] as const));
+    for (const imp of mine) {
+      const ex = byId.get(imp.id);
+      if (!ex) { byId.set(imp.id, imp); added++; continue; }
+      const winners = ex.winners.map((w) => {
+        const iw = imp.winners.find((z) => z.seed === w.seed);
+        return iw && !w.claimedTx && iw.claimedTx ? { ...w, claimedTx: iw.claimedTx, claimedAt: iw.claimedAt } : w;
+      });
+      byId.set(imp.id, { ...ex, txHash: ex.txHash ?? imp.txHash, requestId: ex.requestId ?? imp.requestId, winners });
+      updated++;
+    }
+    const list = [...byId.values()].sort((a, b) => b.createdAt - a.createdAt);
+    if (mode === "live") await persistLive(list);
+    else updatePreview((s) => ({ ...s, giveaways: list }));
+    return { added, updated, skipped: raw.length - mine.length };
+  }, [mode, keyring, payAddress, live, preview.giveaways, persistLive, updatePreview]);
+
   const giveaways = useMemo(() => {
     if (mode === "live") return live;
     return preview.giveaways.map((g) => ({
@@ -75,6 +103,19 @@ export function GiveawaysProvider({ children }: { children: ReactNode }) {
     }));
   }, [mode, live, preview]);
 
-  const value = useMemo(() => ({ giveaways, upsert, remove, refreshClaims, checking, checkError }), [giveaways, upsert, remove, refreshClaims, checking, checkError]);
+  const value = useMemo(() => ({ giveaways, upsert, remove, refreshClaims, checking, checkError, importGiveaways }), [giveaways, upsert, remove, refreshClaims, checking, checkError, importGiveaways]);
   return <GCtx.Provider value={value}>{children}</GCtx.Provider>;
+}
+
+function isGiveaway(x: unknown): x is Giveaway {
+  if (!x || typeof x !== "object") return false;
+  const g = x as Record<string, unknown>;
+  if (typeof g.id !== "string" || (g.mode !== "live" && g.mode !== "preview") || typeof g.title !== "string") return false;
+  if (typeof g.tokenSymbol !== "string" || typeof g.tokenAddress !== "string" || typeof g.decimals !== "number" || typeof g.createdAt !== "number") return false;
+  if (!Array.isArray(g.winners) || g.winners.length === 0) return false;
+  return g.winners.every((w: unknown) => {
+    if (!w || typeof w !== "object") return false;
+    const v = w as Record<string, unknown>;
+    return typeof v.label === "string" && typeof v.amount === "string" && /^\d+$/.test(v.amount) && typeof v.seed === "string" && v.seed.length > 20 && typeof v.payAddress === "string";
+  });
 }

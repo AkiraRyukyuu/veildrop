@@ -1,11 +1,13 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Inter, JetBrains_Mono, Space_Grotesk } from "next/font/google";
 import "./globals.css";
 import { AppProvider } from "@/components/app-state";
 import { Header } from "@/components/header";
+import { VeilMark } from "@/components/icons";
 
-const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
-const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
+const display = Space_Grotesk({ variable: "--font-display", subsets: ["latin"], weight: ["400", "500", "600", "700"] });
+const sans = Inter({ variable: "--font-sans", subsets: ["latin"] });
+const mono = JetBrains_Mono({ variable: "--font-mono", subsets: ["latin"], weight: ["400", "500", "600"] });
 
 export const metadata: Metadata = {
   title: "VeilDrop · Private giveaway claim links on BNB Chain",
@@ -13,17 +15,25 @@ export const metadata: Metadata = {
   referrer: "no-referrer",
 };
 
-export const viewport: Viewport = { themeColor: "#06080c", colorScheme: "dark" };
+export const viewport: Viewport = { themeColor: "#05070B", colorScheme: "dark" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={geistSans.variable + " " + geistMono.variable + " dark h-full antialiased"}>
-      <body className="flex min-h-full flex-col">
+    <html lang="en" className={display.variable + " " + sans.variable + " " + mono.variable + " dark h-full antialiased"}>
+      <body className="relative flex min-h-full flex-col">
+        <div aria-hidden className="vd-canvas" />
         <AppProvider>
           <Header />
-          <main className="flex-1">{children}</main>
-          <footer className="border-t border-white/5 px-4 py-6 text-center text-xs text-zinc-600">
-            VeilDrop · built for the BNB Chain Privacy Hackathon (AnomaPay track) · not affiliated with Anoma or BNB Chain
+          <main className="relative z-[1] flex-1">{children}</main>
+          <footer className="relative z-[1] border-t border-white/[0.06]">
+            <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-4 py-8 text-xs text-zinc-500 sm:flex-row sm:px-6">
+              <div className="flex items-center gap-2">
+                <VeilMark className="h-5 w-5" />
+                <span className="font-display font-semibold text-zinc-300">VeilDrop</span>
+                <span>· Private giveaways on BNB Chain</span>
+              </div>
+              <p>Built for the BNB Chain Privacy Hackathon · AnomaPay track · not affiliated with Anoma or BNB Chain</p>
+            </div>
           </footer>
         </AppProvider>
       </body>

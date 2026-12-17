@@ -2,18 +2,19 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useApp } from "./app-state";
-import { Badge, Button, cn } from "./ui";
+import { Badge, Button, Dot, cn } from "./ui";
+import { IconWallet, VeilMark } from "./icons";
 import { shortAddr } from "@/lib/encoding";
 
 export function ModeToggle() {
   const { mode, setMode } = useApp();
   return (
-    <div className="flex items-center rounded-xl border border-white/10 bg-black/40 p-1 text-xs font-semibold" role="radiogroup" aria-label="App mode">
-      <button role="radio" aria-checked={mode === "live"} onClick={() => setMode("live")} className={cn("rounded-lg px-3 py-1.5 transition", mode === "live" ? "bg-emerald-400 text-zinc-950" : "text-zinc-400 hover:text-white")}>
-        ● Live BSC
+    <div className="flex items-center rounded-xl border border-white/10 bg-black/50 p-1 text-xs font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]" role="radiogroup" aria-label="App mode">
+      <button role="radio" aria-checked={mode === "live"} onClick={() => setMode("live")} className={cn("flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition", mode === "live" ? "bg-emerald-400 text-zinc-950 shadow-[0_6px_20px_-8px_rgba(16,185,129,0.9)]" : "text-zinc-400 hover:text-white")}>
+        <span className={cn("h-1.5 w-1.5 rounded-full", mode === "live" ? "bg-zinc-950" : "bg-emerald-400")} />Live BSC
       </button>
-      <button role="radio" aria-checked={mode === "preview"} onClick={() => setMode("preview")} className={cn("rounded-lg px-3 py-1.5 transition", mode === "preview" ? "bg-amber-400 text-zinc-950" : "text-zinc-400 hover:text-white")}>
-        Preview Mode (Simulated)
+      <button role="radio" aria-checked={mode === "preview"} onClick={() => setMode("preview")} className={cn("rounded-lg px-3 py-1.5 transition", mode === "preview" ? "bg-amber-400 text-zinc-950 shadow-[0_6px_20px_-8px_rgba(251,191,36,0.9)]" : "text-zinc-400 hover:text-white")}>
+        Preview<span className="hidden sm:inline"> Mode (Simulated)</span><span className="sm:hidden"> (Sim)</span>
       </button>
     </div>
   );
@@ -22,18 +23,19 @@ export function ModeToggle() {
 export function WalletButton() {
   const { mode, address, payAddress, wallets, scanWallets, connect, connecting, disconnect } = useApp();
   const [open, setOpen] = useState(false);
-  if (mode === "preview") return <Badge tone="amber">Demo creator · no wallet needed</Badge>;
+  if (mode === "preview") return <span className="hidden sm:inline-flex"><Badge tone="amber">Demo creator · no wallet</Badge></span>;
   if (address && payAddress) {
     return (
-      <div className="flex items-center gap-2">
-        <Badge tone="green">BSC · {shortAddr(address, 6, 4)}</Badge>
-        <Button variant="ghost" className="px-2 py-1 text-xs" onClick={disconnect}>Disconnect</Button>
+      <div className="flex items-center gap-1">
+        <span className="flex h-9 items-center gap-2 rounded-xl border border-emerald-400/25 bg-emerald-400/[0.07] px-3 font-mono text-xs text-emerald-200"><Dot tone="green" />{shortAddr(address, 6, 4)}</span>
+        <Button variant="ghost" size="sm" onClick={disconnect}>Disconnect</Button>
       </div>
     );
   }
   return (
     <div className="relative">
       <Button
+        size="md"
         disabled={connecting}
         onClick={async () => {
           const list = wallets.length ? wallets : await scanWallets();
@@ -41,16 +43,17 @@ export function WalletButton() {
           else setOpen((o) => !o);
         }}
       >
-        {connecting ? "Check your wallet…" : "Connect wallet"}
+        <IconWallet className="h-4 w-4" />
+        {connecting ? "Check wallet…" : "Connect"}
       </Button>
       {open ? (
-        <div className="absolute right-0 z-30 mt-2 w-64 rounded-xl border border-white/10 bg-zinc-950 p-2 shadow-2xl">
+        <div className="vd-glass absolute right-0 z-30 mt-2 w-64 rounded-2xl p-2">
           {wallets.length === 0 ? (
             <p className="p-3 text-sm text-zinc-400">No injected wallet found. Install OKX Wallet or MetaMask, or switch to Preview Mode.</p>
           ) : (
             wallets.map((w) => (
-              <button key={w.id} onClick={() => { setOpen(false); void connect(w); }} className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-zinc-100 hover:bg-white/5">
-                {w.icon ? <img src={w.icon} alt="" className="h-6 w-6 rounded" /> : <span className="h-6 w-6 rounded bg-white/10" />}
+              <button key={w.id} onClick={() => { setOpen(false); void connect(w); }} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm text-zinc-100 hover:bg-white/[0.06]">
+                {w.icon ? <img src={w.icon} alt="" className="h-6 w-6 rounded-md" /> : <span className="h-6 w-6 rounded-md bg-white/10" />}
                 {w.name}
               </button>
             ))
@@ -63,14 +66,16 @@ export function WalletButton() {
 
 export function Header() {
   return (
-    <header className="sticky top-0 z-20 border-b border-white/5 bg-[#06080c]/80 backdrop-blur">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-        <Link href="/" className="flex items-center gap-2">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-emerald-300 to-cyan-400 text-sm font-black text-zinc-950">V</span>
-          <span className="text-lg font-bold tracking-tight text-white">VeilDrop</span>
-          <span className="hidden text-xs text-zinc-500 sm:inline">private giveaways · AnomaPay on BNB Chain</span>
+    <header className="relative z-20 sm:sticky sm:top-0 border-b border-white/[0.06] bg-[#05070B]/75 backdrop-blur-xl">
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+        <Link href="/" className="group flex items-center gap-2.5">
+          <VeilMark className="h-9 w-9 drop-shadow-[0_0_14px_rgba(34,211,238,0.35)] transition group-hover:scale-105" />
+          <span className="leading-tight">
+            <span className="block font-display text-lg font-bold tracking-tight text-white">VeilDrop</span>
+            <span className="hidden text-[11px] text-zinc-500 sm:block">Private giveaways · AnomaPay × BNB Chain</span>
+          </span>
         </Link>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
           <ModeToggle />
           <WalletButton />
         </div>
@@ -85,14 +90,14 @@ export function ModeBanner() {
   if (!hydrated) return null;
   if (mode === "preview") {
     return (
-      <div className="border-t border-amber-400/30 bg-amber-400/15 px-4 py-2 text-center text-xs font-semibold text-amber-200 sm:text-sm">
-        PREVIEW MODE · SIMULATED — no wallet, no real funds, no onchain transactions. Switch to Live BSC to use real AnomaPay.
+      <div className="border-t border-amber-400/30 bg-[repeating-linear-gradient(135deg,rgba(251,191,36,0.16)_0_12px,rgba(251,191,36,0.1)_12px_24px)] px-4 py-2 text-center text-xs font-semibold tracking-wide text-amber-200 sm:text-sm">
+        PREVIEW MODE · SIMULATED — no wallet, no real funds, no onchain transactions
       </div>
     );
   }
   return (
-    <div className="border-t border-emerald-400/20 bg-emerald-400/[0.06] px-4 py-1.5 text-center text-xs text-emerald-200/90">
-      LIVE · BNB Smart Chain mainnet (chainId 56) · real funds via AnomaPay
+    <div className="border-t border-emerald-400/15 bg-emerald-400/[0.05] px-4 py-1.5 text-center text-[11px] font-medium tracking-wide text-emerald-200/90">
+      <span className="inline-flex items-center gap-2"><Dot tone="green" pulse />LIVE · BNB Smart Chain mainnet (chainId 56) · real funds via AnomaPay</span>
     </div>
   );
 }

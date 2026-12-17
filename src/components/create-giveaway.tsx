@@ -3,7 +3,8 @@ import { useMemo, useState } from "react";
 import type { Parameters, TokenRegistry } from "@anomaorg/anoma-app-sdk";
 import { useApp } from "./app-state";
 import { useGiveaways } from "./giveaways-state";
-import { Badge, Button, Card, CardTitle, ErrorBox, ProgressSteps, SecurityWarning, TxLink } from "./ui";
+import { Badge, Button, Card, CardTitle, Dot, ErrorBox, ProgressSteps, SecurityWarning, TxLink, cn, inputCls } from "./ui";
+import { IconCheck, IconEnvelope, IconGift, IconLock, IconPlus, IconSpark, IconX } from "./icons";
 import { WinnerLinks } from "./winner-links";
 import {
   buildTransfer, claimNullifierFor, giveawayTokens, keyringFromSeed, payAddressOf, publicKeysOf, registerDiscoveryKey, submitAndWait, type ProgressStatus,
@@ -32,6 +33,7 @@ export function CreateGiveaway() {
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [done, setDone] = useState<Giveaway | null>(null);
+  const [splitTotal, setSplitTotal] = useState("");
 
   const token = tokenOptions.find((t) => t.symbol === sym) ?? tokenOptions[0];
   const amounts = rows.map((r) => { try { return token ? parseUnits(r.amount || "0", token.decimals) : 0n; } catch { return -1n; } });
@@ -104,69 +106,125 @@ export function CreateGiveaway() {
   };
 
   const sending = !!status && status !== "completed" && status !== "failed";
+  const locked = !!prepared || sending;
+  const applyPreset = (n: number, amt: string) => { reset(); setRows(Array.from({ length: n }, (_, i) => ({ label: "Winner " + (i + 1), amount: amt }))); };
+  const equalSplit = () => {
+    if (!token) return;
+    try {
+      const q = parseUnits(splitTotal || "0", token.decimals);
+      if (q <= 0n) throw new Error("Enter a total above 0");
+      let per = q / BigInt(rows.length);
+      const step = token.decimals > 6 ? 10n ** BigInt(token.decimals - 6) : 1n;
+      per -= per % step;
+      if (per <= 0n) throw new Error("Total too small to split");
+      const s = formatUnits(per, token.decimals, 6).replace(/,/g, "");
+      setErr(null);
+      setRows(rows.map((r) => ({ ...r, amount: s })));
+    } catch (e) { setErr((e as Error).message); }
+  };
+  const pct = available > 0n ? Number((total * 10000n) / available) / 100 : total > 0n ? 101 : 0;
 
   return (
-    <Card className={mode === "preview" ? "border-amber-400/20" : undefined}>
+    <Card className={mode === "preview" ? "!border-amber-400/20" : undefined}>
       <CardTitle
-        hint="Each winner gets a one-time shielded Pay Address. One private transaction funds them all, and each winner gets a claim link."
-        right={mode === "preview" ? <Badge tone="amber">Preview · Simulated</Badge> : <Badge tone="green">Live · BSC</Badge>}
+        step="Step 02"
+        icon={<IconGift className="h-5 w-5" />}
+        hint="Each winner gets a one-time shielded Pay Address. One private transaction funds them all."
+        right={mode === "preview" ? <Badge tone="amber">Preview · Simulated</Badge> : <Badge tone="green"><Dot tone="green" />Live · BSC</Badge>}
       >
-        2 · Create a private giveaway
+        Create studio
       </CardTitle>
 
       {!liveReady ? (
-        <p className="rounded-xl border border-white/10 bg-black/30 p-4 text-sm text-zinc-400">Connect your wallet and shield some {sym} first, or switch to Preview Mode to try the flow with simulated funds.</p>
+        <div className="vd-inset flex flex-col items-center rounded-2xl px-6 py-10 text-center">
+          <span className="vd-float flex h-14 w-14 items-center justify-center rounded-2xl border border-emerald-400/25 bg-emerald-400/10 text-emerald-300"><IconEnvelope className="h-6 w-6" /></span>
+          <p className="mt-4 font-display text-lg font-semibold text-white">Your envelopes are waiting</p>
+          <p className="mt-1 max-w-sm text-sm text-zinc-400">Connect your wallet and shield some {sym} first, or switch to Preview Mode to try the flow with simulated funds.</p>
+        </div>
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-5">
           <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
             <label className="text-sm">
-              <span className="mb-1 block text-xs text-zinc-500">Giveaway title (stays in your browser)</span>
-              <input value={title} onChange={(e) => setTitle(e.target.value)} disabled={!!prepared || sending} className="w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-white" />
+              <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">Giveaway title · stays in your browser</span>
+              <input value={title} onChange={(e) => setTitle(e.target.value)} disabled={locked} className={inputCls} />
             </label>
-            <label className="text-sm">
-              <span className="mb-1 block text-xs text-zinc-500">Token</span>
-              <select value={sym} onChange={(e) => setSym(e.target.value)} disabled={!!prepared || sending} className="w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-white sm:w-32">
-                {tokenOptions.map((t) => <option key={t.symbol}>{t.symbol}</option>)}
-              </select>
-            </label>
+            <div className="text-sm">
+              <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">Token</span>
+              <div className="flex rounded-xl border border-white/10 bg-black/40 p-1" role="radiogroup" aria-label="Token">
+                {tokenOptions.map((t) => (
+                  <button key={t.symbol} role="radio" aria-checked={sym === t.symbol} disabled={locked} onClick={() => setSym(t.symbol)} className={cn("rounded-lg px-4 py-1.5 text-sm font-semibold transition", sym === t.symbol ? "bg-white/10 text-white" : "text-zinc-500 hover:text-zinc-300")}>{t.symbol}</button>
+                ))}
+              </div>
+            </div>
           </div>
 
-          <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">Presets</span>
+            <button disabled={locked} onClick={() => applyPreset(2, "0.3")} className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs font-semibold text-zinc-200 transition hover:border-emerald-400/40 hover:text-white disabled:opacity-40"><span className="vd-num">2 × 0.3</span> test</button>
+            <button disabled={locked} onClick={() => applyPreset(3, "10")} className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs font-semibold text-zinc-200 transition hover:border-emerald-400/40 hover:text-white disabled:opacity-40"><span className="vd-num">3 × 10</span> classic</button>
+            <div className="flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] py-0.5 pl-3 pr-0.5">
+              <input value={splitTotal} onChange={(e) => setSplitTotal(e.target.value)} disabled={locked} inputMode="decimal" placeholder="Total" aria-label="Total to split equally" className="vd-num w-16 bg-transparent text-xs text-white placeholder:text-zinc-600 focus:outline-none" />
+              <button disabled={locked} onClick={equalSplit} className="rounded-full bg-white/10 px-2.5 py-1 text-xs font-semibold text-white hover:bg-white/15 disabled:opacity-40">Split equally</button>
+            </div>
+          </div>
+
+          <div className="grid gap-2.5 sm:grid-cols-2">
             {rows.map((r, i) => (
-              <div key={i} className="flex gap-2">
-                <input value={r.label} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} disabled={!!prepared || sending} placeholder={"Winner " + (i + 1)} className="min-w-0 flex-1 rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-sm text-white" aria-label={"Winner " + (i + 1) + " label"} />
-                <input value={r.amount} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} disabled={!!prepared || sending} inputMode="decimal" placeholder={"Amount " + sym} className="w-32 rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-sm text-white sm:w-40" aria-label={"Winner " + (i + 1) + " amount"} />
-                <Button variant="ghost" className="px-2" disabled={rows.length <= 1 || !!prepared || sending} onClick={() => setRows(rows.filter((_, j) => j !== i))} title="Remove winner">✕</Button>
+              <div key={i} className="group relative rounded-2xl border border-white/[0.08] bg-gradient-to-b from-white/[0.045] to-white/[0.01] p-3 transition focus-within:border-emerald-400/40">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="flex items-center gap-2">
+                    <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-emerald-400/10 font-mono text-[11px] font-bold text-emerald-300">{String(i + 1).padStart(2, "0")}</span>
+                    <input value={r.label} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} disabled={locked} placeholder={"Winner " + (i + 1)} className="w-28 bg-transparent text-sm font-medium text-zinc-200 placeholder:text-zinc-600 focus:outline-none" aria-label={"Winner " + (i + 1) + " label"} />
+                  </span>
+                  <button disabled={rows.length <= 1 || locked} onClick={() => setRows(rows.filter((_, j) => j !== i))} title="Remove winner" aria-label={"Remove winner " + (i + 1)} className="rounded-md p-1 text-zinc-600 transition hover:bg-white/5 hover:text-rose-300 disabled:opacity-30"><IconX className="h-3.5 w-3.5" /></button>
+                </div>
+                <div className="flex items-baseline gap-2">
+                  <input value={r.amount} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} disabled={locked} inputMode="decimal" placeholder="0.00" className="vd-num min-w-0 flex-1 bg-transparent text-2xl font-semibold text-white placeholder:text-zinc-700 focus:outline-none" aria-label={"Winner " + (i + 1) + " amount"} />
+                  <span className="text-xs font-semibold text-zinc-500">{sym}</span>
+                </div>
               </div>
             ))}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <Button variant="secondary" className="px-3 py-1 text-xs" disabled={rows.length >= MAX_WINNERS || !!prepared || sending} onClick={() => setRows([...rows, { label: "Winner " + (rows.length + 1), amount: "" }])}>+ Add winner</Button>
-              <p className="text-xs text-zinc-400">
-                Total <span className="font-semibold text-white">{token ? formatUnits(total, token.decimals) : 0} {sym}</span> · Available {token ? formatUnits(available, token.decimals) : 0} {sym}
-              </p>
+            {rows.length < MAX_WINNERS && !locked ? (
+              <button onClick={() => setRows([...rows, { label: "Winner " + (rows.length + 1), amount: "" }])} className="flex min-h-[92px] items-center justify-center gap-2 rounded-2xl border border-dashed border-white/12 text-sm font-semibold text-zinc-500 transition hover:border-emerald-400/40 hover:text-emerald-300">
+                <IconPlus className="h-4 w-4" />Add winner
+              </button>
+            ) : null}
+          </div>
+
+          <div className="vd-inset rounded-2xl p-4">
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">Total prize pool</p>
+                <p className="vd-num text-3xl font-semibold text-white">{token ? formatUnits(total, token.decimals) : 0} <span className="text-base text-zinc-500">{sym}</span></p>
+              </div>
+              <p className="text-xs text-zinc-500">Available <span className="vd-num text-zinc-300">{token ? formatUnits(available, token.decimals) : 0}</span> {sym}</p>
             </div>
-            <p className="text-xs text-zinc-500">Tip: equal amounts (e.g. 10 / 10 / 10) give the strongest privacy. The AnomaPay network fee is taken from each link when the winner claims.</p>
+            <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/[0.06]">
+              <div className={cn("h-full rounded-full transition-all", pct > 100 ? "bg-rose-400" : "bg-gradient-to-r from-emerald-400 to-cyan-300")} style={{ width: Math.min(pct, 100) + "%" }} />
+            </div>
+            <p className="mt-2 text-[11px] text-zinc-500">Tip: equal amounts give the strongest privacy. The AnomaPay network fee is taken from each link when the winner claims.</p>
           </div>
 
           <SecurityWarning />
 
           {!prepared && !done ? (
-            <Button onClick={prepare} disabled={!!busy || invalid || total === 0n} className="w-full sm:w-auto">{busy ? "Preparing…" : "Generate " + rows.length + " claim link" + (rows.length === 1 ? "" : "s")}</Button>
+            <Button size="lg" onClick={prepare} disabled={!!busy || invalid || total === 0n} className="w-full"><IconSpark className="h-4 w-4" />{busy ? "Preparing…" : "Generate " + rows.length + " claim link" + (rows.length === 1 ? "" : "s")}</Button>
           ) : null}
           {busy ? <p className="text-sm text-cyan-200">{busy}</p> : null}
 
           {prepared && !done ? (
-            <div className="space-y-3 rounded-xl border border-white/10 bg-black/30 p-4">
-              <p className="text-sm font-semibold text-white">Review</p>
-              <ul className="space-y-1 text-sm text-zinc-300">
-                <li>{prepared.giveaway.winners.length} one-time Pay Addresses, funded in <b>one</b> shielded transaction</li>
-                <li>Total {formatUnits(total, prepared.giveaway.decimals)} {prepared.giveaway.tokenSymbol}</li>
-                <li>AnomaPay fee now: {formatUnits(prepared.fee, prepared.giveaway.decimals, 6)} {prepared.giveaway.tokenSymbol}{mode === "preview" ? " (simulated)" : ""}</li>
-              </ul>
+            <div className="vd-fade-up space-y-4 rounded-2xl border border-cyan-300/20 bg-cyan-300/[0.04] p-4">
+              <p className="font-display text-base font-semibold text-white">Review & seal</p>
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="rounded-xl bg-black/30 p-3"><p className="vd-num text-xl font-semibold text-white">{prepared.giveaway.winners.length}</p><p className="text-[11px] text-zinc-500">envelopes</p></div>
+                <div className="rounded-xl bg-black/30 p-3"><p className="vd-num text-xl font-semibold text-white">{formatUnits(total, prepared.giveaway.decimals)}</p><p className="text-[11px] text-zinc-500">{prepared.giveaway.tokenSymbol} total</p></div>
+                <div className="rounded-xl bg-black/30 p-3"><p className="vd-num text-xl font-semibold text-white">{formatUnits(prepared.fee, prepared.giveaway.decimals, 6)}</p><p className="text-[11px] text-zinc-500">fee{mode === "preview" ? " (sim)" : ""}</p></div>
+              </div>
+              <p className="text-xs text-zinc-400">{prepared.giveaway.winners.length} one-time Pay Addresses, funded in <b className="text-white">one</b> shielded transaction.</p>
               {!sending && status !== "completed" ? (
                 <div className="flex flex-wrap gap-2">
-                  <Button onClick={send}>{mode === "live" ? "Send privately on BSC" : "Simulate private send"}</Button>
-                  <Button variant="ghost" onClick={reset}>Cancel</Button>
+                  <Button size="lg" variant={mode === "live" ? "primary" : "gold"} onClick={send} className="flex-1"><IconLock className="h-4 w-4" />{mode === "live" ? "Send privately on BSC" : "Simulate private send"}</Button>
+                  <Button size="lg" variant="ghost" onClick={reset}>Cancel</Button>
                 </div>
               ) : null}
             </div>
@@ -176,11 +234,13 @@ export function CreateGiveaway() {
           <ErrorBox>{err}</ErrorBox>
 
           {done ? (
-            <div className="space-y-3 rounded-xl border border-emerald-400/30 bg-emerald-400/[0.05] p-4">
-              <p className="text-sm font-semibold text-emerald-200">✓ {done.title}: {done.winners.length} claim links ready</p>
-              <p className="text-xs text-zinc-400">Funding transaction: <TxLink hash={done.txHash} simulated={done.mode === "preview"} /></p>
+            <div className="vd-fade-up space-y-4 rounded-2xl border border-emerald-400/30 bg-emerald-400/[0.05] p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="flex items-center gap-2 font-display text-base font-semibold text-emerald-200"><IconCheck className="h-4 w-4" />{done.title}: {done.winners.length} claim links ready</p>
+                <span className="text-xs text-zinc-400">Funding tx <TxLink hash={done.txHash} simulated={done.mode === "preview"} /></span>
+              </div>
               <WinnerLinks giveaway={done} />
-              <Button variant="secondary" onClick={() => { setDone(null); reset(); }}>Create another giveaway</Button>
+              <Button variant="secondary" onClick={() => { setDone(null); reset(); }}><IconPlus className="h-4 w-4" />Create another giveaway</Button>
             </div>
           ) : null}
         </div>

@@ -18,6 +18,8 @@ Crypto giveaways leak a lot of data. Winners post their wallet address in public
 
 The creator's dashboard shows each link as **Unclaimed** or **Claimed**. A link counts as Claimed once the nullifier of the note sent to it appears onchain, which VeilDrop checks with the indexer.
 
+**Claim-link backup.** Claim links exist only in the creator's browser, so the dashboard has **Export JSON** (downloads every giveaway and its claim links for the current mode) and **Import JSON** (validates the file and merges it by giveaway id, keeping claimed status). Live giveaways are re-encrypted with your AnomaPay storage key on import. Treat the backup file like cash.
+
 > ⚠️ Claim links work like cash. Anyone holding a link can claim it. Send each link privately (DM) to its winner only.
 
 ## Live BSC Mode and Preview Mode
@@ -59,7 +61,8 @@ src/
     giveaways-state.tsx      giveaway store + claim-status polling
     account-panel.tsx        Pay Address, balances, shield flow
     create-giveaway.tsx      winners form → one-time keys → single shielded tx
-    dashboard.tsx            Unclaimed / Claimed per link, BscScan links
+    dashboard.tsx            sealed envelope cards, Unclaimed / Claimed, Export / Import JSON backup
+    hero-compare.tsx         interactive Public transfer vs VeilDrop shielded comparison
     claim-client.tsx         live + preview claim flows
     ui.tsx                   badges, progress steps, privacy comparison
   lib/
