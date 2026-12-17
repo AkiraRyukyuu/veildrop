@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { isAddress } from "viem";
 import type { AppResource, UserKeyring } from "@anomaorg/anoma-app-sdk";
@@ -10,6 +10,9 @@ import { buildTransfer, fetchShieldedState, getBscChain, isRateLimited, keyringF
 import { decodeSeed, formatUnits, parseUnits } from "@/lib/encoding";
 import { simulateProving, fakeTxHash } from "@/lib/store";
 import { loadSdk } from "@/lib/sdk";
+import { ConfettiCanvas, celebrate } from "./confetti";
+import { playCelebration, unlockCelebrationAudio } from "@/lib/celebrate-audio";
+import { withScreeningHint } from "@/lib/errors";
 
 type Dest = "pay" | "evm";
 
@@ -21,6 +24,7 @@ export function ClaimClient({ seed, search }: { seed: string; search: Record<str
 function Shell({ children, preview }: { children: React.ReactNode; preview?: boolean }) {
   return (
     <div className="mx-auto w-full max-w-2xl space-y-5 px-4 py-8 sm:px-6 sm:py-12">
+      <ConfettiCanvas />
       {preview ? (
         <div className="rounded-2xl border border-amber-400/40 bg-[repeating-linear-gradient(135deg,rgba(251,191,36,0.16)_0_12px,rgba(251,191,36,0.08)_12px_24px)] p-3 text-center text-sm font-semibold text-amber-200">
           PREVIEW MODE · SIMULATED claim link — no real funds, nothing is sent on BNB Chain.
@@ -36,7 +40,7 @@ function Shell({ children, preview }: { children: React.ReactNode; preview?: boo
   );
 }
 
-function EnvelopeHero({ amount, symbol, title, label, preview, state }: { amount: string | null; symbol?: string; title?: string; label: string; preview?: boolean; state: "loading" | "ready" | "claimed" | "empty" }) {
+function EnvelopeHero({ amount, symbol, title, label, preview, state , congrats }: { amount: string | null; symbol?: string; title?: string; label: string; preview?: boolean; state: "loading" | "ready" | "claimed" | "empty"; congrats?: boolean }) {
   const tone = preview ? "from-amber-300/25 via-amber-200/5" : "from-emerald-400/25 via-cyan-300/5";
   return (
     <div className="relative overflow-hidden rounded-3xl border border-white/10 bg-[#0A0F17] px-5 pb-6 pt-8 text-center">
@@ -58,7 +62,12 @@ function EnvelopeHero({ amount, symbol, title, label, preview, state }: { amount
           </span>
         </div>
       </div>
-      <p className="relative mt-5 font-mono text-[11px] font-semibold uppercase tracking-[0.24em] text-zinc-400">{label}</p>
+      {congrats ? (
+        <p className="vd-fade-up relative mx-auto mt-5 w-fit rounded-full border border-[#F7CF6A]/50 bg-gradient-to-r from-emerald-400/15 via-[#F3BA2F]/20 to-pink-400/15 px-4 py-1.5 text-[11px] font-bold uppercase tracking-[0.16em] text-[#FFE6A3] shadow-[0_0_30px_-6px_rgba(243,186,47,0.7)] sm:text-xs">
+          🎉 {state === "claimed" ? "Congrats! Prize claimed!" : "Congrats! You won a private giveaway"}
+        </p>
+      ) : null}
+      <p className={cn("relative font-mono text-[11px] font-semibold uppercase tracking-[0.24em] text-zinc-400", congrats ? "mt-3" : "mt-5")}>{label}</p>
       {title ? <p className="relative mt-1 text-sm text-zinc-400">{title}</p> : null}
       <p className={cn("vd-num relative mt-3 text-5xl font-bold leading-none tracking-tight text-white sm:text-6xl", state === "loading" && "animate-pulse text-zinc-600")}>
         {amount ?? "•••"} {symbol ? <span className="text-2xl font-semibold text-zinc-500 sm:text-3xl">{symbol}</span> : null}
@@ -71,7 +80,7 @@ function EnvelopeHero({ amount, symbol, title, label, preview, state }: { amount
   );
 }
 
-function Receipt({ amount, dest, destination, tx, simulated }: { amount: string; dest: Dest; destination?: string; tx: string | null; simulated?: boolean }) {
+function Receipt({ amount, dest, destination, tx, simulated, onCelebrate }: { amount: string; dest: Dest; destination?: string; tx: string | null; simulated?: boolean; onCelebrate?: () => void }) {
   const rows: [string, React.ReactNode, boolean][] = [
     ["Amount received", <span key="a" className="vd-num font-semibold text-white">{amount}</span>, true],
     ["Destination", dest === "pay" ? "AnomaPay Pay Address (shielded)" : "BSC wallet " + (destination ? destination.slice(0, 6) + "…" + destination.slice(-4) : ""), true],
@@ -81,9 +90,13 @@ function Receipt({ amount, dest, destination, tx, simulated }: { amount: string;
   ];
   return (
     <div className={cn("vd-fade-up overflow-hidden rounded-2xl border", simulated ? "border-amber-400/30 bg-amber-400/[0.04]" : "border-emerald-400/30 bg-emerald-400/[0.04]")}>
-      <div className="flex items-center justify-between gap-2 px-4 py-3">
-        <p className={cn("flex items-center gap-2 font-display text-lg font-semibold", simulated ? "text-amber-100" : "text-emerald-200")}><IconCheck className="h-5 w-5" />Claimed ✓</p>
-        <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-zinc-500">Privacy receipt{simulated ? " · simulated" : ""}</span>
+      <div aria-hidden className="h-1 bg-gradient-to-r from-emerald-400 via-[#F3BA2F] to-cyan-300" />
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+        <p className={cn("flex items-center gap-2 font-display text-lg font-semibold", simulated ? "text-amber-100" : "text-emerald-200")}><span aria-hidden>🎉</span><span className="bg-gradient-to-r from-emerald-200 via-[#FFE6A3] to-cyan-200 bg-clip-text text-transparent">Congrats! Prize Claimed ✓</span></p>
+        <span className="flex shrink-0 items-center gap-2">
+          {onCelebrate ? <button onClick={onCelebrate} className="whitespace-nowrap rounded-full border border-[#F7CF6A]/40 bg-[#F3BA2F]/10 px-2.5 py-1 text-[11px] font-semibold text-[#FFE6A3] transition hover:bg-[#F3BA2F]/20">Celebrate again 🎉</button> : null}
+          <span className="hidden font-mono text-[10px] uppercase tracking-[0.2em] text-zinc-500 sm:inline">Privacy receipt{simulated ? " · simulated" : ""}</span>
+        </span>
       </div>
       <div className="vd-perf mx-4" />
       <dl className="space-y-2.5 px-4 py-4 text-sm">
@@ -177,6 +190,14 @@ function LiveClaim({ seed }: { seed: string }) {
     return () => clearTimeout(t);
   }, [state, bal, tx, load, rateLimited]);
 
+  const welcomed = useRef(false);
+  useEffect(() => {
+    if (welcomed.current || tx || !bal) return;
+    welcomed.current = true;
+    const t = setTimeout(() => celebrate("gentle"), 350);
+    return () => clearTimeout(t);
+  }, [bal, tx]);
+
   if (!seedBytes) {
     return <Shell><Card><CardTitle icon={<IconAlert className="h-5 w-5" />}>Invalid claim link</CardTitle><p className="text-sm text-zinc-400">This link is malformed. Ask the creator to resend it.</p></Card></Shell>;
   }
@@ -186,6 +207,7 @@ function LiveClaim({ seed }: { seed: string }) {
     setErr(null); setDestErr(null);
     const v = await validateDest(dest, value);
     if (v) { setDestErr(v); return; }
+    unlockCelebrationAudio();
     try {
       setBusy("Building your private claim…");
       const sdk = await loadSdk();
@@ -198,20 +220,22 @@ function LiveClaim({ seed }: { seed: string }) {
       setBusy(null); setStartedAt(Date.now());
       const res = await submitAndWait(parameters, (s) => setStatus(s));
       setTx(res.txHash);
+      celebrate("full"); playCelebration("full");
       setState(await fetchShieldedState(kr, chain).catch(() => state));
     } catch (e) {
       setStatus((s) => (s ? "failed" : null));
-      setErr(e instanceof Error ? e.message : String(e));
+      setErr(withScreeningHint(e instanceof Error ? e.message : String(e), "Your claim link is still valid and unused. Try another clean 0x BSC wallet, or switch to the AnomaPay Pay Address tab."));
     } finally { setBusy(null); }
   };
 
   const sending = !!status && status !== "completed" && status !== "failed";
-
+  const replay = () => { celebrate("full"); playCelebration("full"); };
   const heroState = tx ? "claimed" : loading && !state ? "loading" : bal ? "ready" : "empty";
   return (
     <Shell>
       <EnvelopeHero
         state={heroState}
+        congrats={!!tx || !!bal}
         label={tx ? "Envelope opened" : bal ? "You won a private giveaway" : loading ? "Unsealing your envelope" : "Sealed envelope"}
         amount={tx ? claimedAmount?.split(" ")[0] ?? null : bal ? formatUnits(bal.raw, bal.token.decimals) : null}
         symbol={tx ? claimedAmount?.split(" ")[1] : bal?.token.symbol}
@@ -223,7 +247,7 @@ function LiveClaim({ seed }: { seed: string }) {
           <p className="mb-3 flex items-center gap-2 rounded-xl border border-cyan-400/20 bg-cyan-400/[0.05] p-3 text-sm text-cyan-100"><span className="h-2 w-2 animate-pulse rounded-full bg-cyan-300" />Indexer rate-limited, retrying automatically… Your prize is safe on this link.</p>
         ) : null}
         {tx ? (
-          <Receipt amount={claimedAmount ?? ""} dest={dest} destination={value} tx={tx} />
+          <Receipt amount={claimedAmount ?? ""} dest={dest} destination={value} tx={tx} onCelebrate={replay} />
         ) : state && bal ? (
           <div className="space-y-4">
             <DestinationForm dest={dest} setDest={setDest} value={value} setValue={setValue} disabled={sending || !!busy} error={destErr} />
@@ -273,19 +297,35 @@ function PreviewClaim({ seed, search }: { seed: string; search: Record<string, s
     setDestErr(null);
     const v = await validateDest(dest, value);
     if (v) { setDestErr(v); return; }
+    unlockCelebrationAudio();
     setStartedAt(Date.now());
     await simulateProving((s) => setStatus(s));
     updatePreview((s) => ({ ...s, claims: { ...s.claims, [seed]: { kind: dest, destination: value, at: Date.now(), tx: fakeTxHash() } } }));
   };
 
   const sending = !!status && status !== "completed";
+  const welcomed = useRef(false);
+  useEffect(() => {
+    if (!hydrated || welcomed.current || claimed) return;
+    welcomed.current = true;
+    const t = setTimeout(() => celebrate("gentle"), 350);
+    return () => clearTimeout(t);
+  }, [hydrated, claimed]);
+  const wasClaimed = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (!hydrated) return;
+    const now = !!claimed;
+    if (wasClaimed.current === false && now) { celebrate("full"); playCelebration("full"); }
+    wasClaimed.current = now;
+  }, [hydrated, claimed]);
+  const replay = () => { celebrate("full"); playCelebration("full"); };
   return (
     <Shell preview>
-      <EnvelopeHero preview state={claimed ? "claimed" : "ready"} label={claimed ? "Envelope opened" : "You won a private giveaway"} title={title} amount={formatUnits(amount, decimals)} symbol={symbol} />
+      <EnvelopeHero preview congrats={hydrated} state={claimed ? "claimed" : "ready"} label={claimed ? "Envelope opened" : "You won a private giveaway"} title={title} amount={formatUnits(amount, decimals)} symbol={symbol} />
       <Card className="!border-amber-400/20">
         {claimed ? (
           <div className="space-y-3">
-            <Receipt simulated amount={formatUnits(amount, decimals) + " " + symbol + " (simulated)"} dest={claimed.kind} destination={claimed.destination} tx={claimed.tx} />
+            <Receipt simulated amount={formatUnits(amount, decimals) + " " + symbol + " (simulated)"} dest={claimed.kind} destination={claimed.destination} tx={claimed.tx} onCelebrate={replay} />
             <p className="text-xs text-zinc-500">On real BSC, this claim reveals only the withdrawal edge (if you withdraw), never who sent it or which giveaway it came from.</p>
           </div>
         ) : (

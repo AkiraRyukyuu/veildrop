@@ -9,6 +9,9 @@ import { giveawayTokens, indexerSyncLabel, submitAndWait, type ProgressStatus } 
 import { approvePermit2, buildShieldParameters, erc20Balance, permit2Allowance } from "@/lib/wallet";
 import { formatUnits, parseUnits, shortAddr } from "@/lib/encoding";
 import { fakeTxHash, simulateProving } from "@/lib/store";
+import { withScreeningHint } from "@/lib/errors";
+
+const SCREEN_TIP = "AnomaPay's compliance screening rejected this 0x address. Try a fresh BSC wallet or send shielded USDT directly to your VeilDrop Pay Address.";
 
 const PREVIEW_TOKENS = [
   { symbol: "USDT", decimals: 18 },
@@ -114,7 +117,7 @@ function LiveAccount() {
     if (!provider || !token) return;
     setErr(null); setBusy("Approving Permit2 (one-time)…");
     try { await approvePermit2(provider, token.address, address as Address); await refreshWallet(token); }
-    catch (e) { setErr((e as { shortMessage?: string }).shortMessage ?? (e as Error).message); }
+    catch (e) { setErr(withScreeningHint((e as { shortMessage?: string }).shortMessage ?? (e as Error).message, SCREEN_TIP)); }
     finally { setBusy(null); }
   };
 
@@ -130,7 +133,7 @@ function LiveAccount() {
       await Promise.all([refreshShielded(), refreshWallet(token)]);
     } catch (e) {
       setStatus((s) => (s ? "failed" : null));
-      setErr((e as { shortMessage?: string }).shortMessage ?? (e as Error).message);
+      setErr(withScreeningHint((e as { shortMessage?: string }).shortMessage ?? (e as Error).message, SCREEN_TIP));
     } finally { setBusy(null); }
   };
 
