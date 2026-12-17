@@ -6,7 +6,7 @@ import type { AppResource, UserKeyring } from "@anomaorg/anoma-app-sdk";
 import { useApp } from "./app-state";
 import { Badge, Button, Card, CardTitle, Dot, ErrorBox, PrivacyCompare, ProgressSteps, TxLink, cn, inputCls } from "./ui";
 import { IconAlert, IconCheck, IconEye, IconLock, IconShield, IconWallet } from "./icons";
-import { buildTransfer, fetchShieldedState, getBscChain, keyringFromSeed, registerDiscoveryKey, submitAndWait, type LiveChain, type ProgressStatus, type ShieldedState } from "@/lib/anoma";
+import { buildTransfer, fetchShieldedState, getBscChain, isRateLimited, keyringFromSeed, submitAndWait, type LiveChain, type ProgressStatus, type ShieldedState } from "@/lib/anoma";
 import { decodeSeed, formatUnits, parseUnits } from "@/lib/encoding";
 import { simulateProving, fakeTxHash } from "@/lib/store";
 import { loadSdk } from "@/lib/sdk";
@@ -147,17 +147,22 @@ function LiveClaim({ seed }: { seed: string }) {
   const [err, setErr] = useState<string | null>(null);
   const [tx, setTx] = useState<string | null>(null);
   const [claimedAmount, setClaimedAmount] = useState<string | null>(null);
+  const [rateLimited, setRateLimited] = useState(false);
 
   const load = useCallback(async () => {
     if (!seedBytes) return;
-    setLoading(true); setLoadErr(null);
+    setLoading(true); setLoadErr(null); setRateLimited(false);
     try {
       const [k, c] = await Promise.all([keyringFromSeed(seedBytes), getBscChain()]);
       setKr(k); setChain(c);
-      await registerDiscoveryKey(k).catch(() => {});
+      // fetchShieldedState -> /tags; registers this one-time key only if the indexer returns 401/404.
       setState(await fetchShieldedState(k, c));
     } catch (e) {
-      setLoadErr(e instanceof Error ? e.message : String(e));
+      if (isRateLimited(e) || (e as { status?: number }).status === 401) {
+        setRateLimited(true);
+      } else {
+        setLoadErr(e instanceof Error ? e.message : String(e));
+      }
     } finally { setLoading(false); }
   }, [seedBytes]);
 
@@ -166,10 +171,11 @@ function LiveClaim({ seed }: { seed: string }) {
   const bal = state?.balances.find((b) => b.raw > 0n) ?? null;
   // Auto-retry while the indexer is still scanning for this one-time key.
   useEffect(() => {
-    if (!state || bal || state.synced || tx) return;
+    if (tx) return;
+    if (!rateLimited && (!state || bal || state.synced)) return;
     const t = setTimeout(() => void load(), 10_000);
     return () => clearTimeout(t);
-  }, [state, bal, tx, load]);
+  }, [state, bal, tx, load, rateLimited]);
 
   if (!seedBytes) {
     return <Shell><Card><CardTitle icon={<IconAlert className="h-5 w-5" />}>Invalid claim link</CardTitle><p className="text-sm text-zinc-400">This link is malformed. Ask the creator to resend it.</p></Card></Shell>;
@@ -213,6 +219,9 @@ function LiveClaim({ seed }: { seed: string }) {
       <Card>
         {loading && !state ? <p className="flex items-center gap-2 text-sm text-zinc-400"><span className="h-2 w-2 animate-pulse rounded-full bg-cyan-300" />Unlocking your one-time private address…</p> : null}
         <ErrorBox>{loadErr}</ErrorBox>
+        {rateLimited && !tx ? (
+          <p className="mb-3 flex items-center gap-2 rounded-xl border border-cyan-400/20 bg-cyan-400/[0.05] p-3 text-sm text-cyan-100"><span className="h-2 w-2 animate-pulse rounded-full bg-cyan-300" />Indexer rate-limited, retrying automatically… Your prize is safe on this link.</p>
+        ) : null}
         {tx ? (
           <Receipt amount={claimedAmount ?? ""} dest={dest} destination={value} tx={tx} />
         ) : state && bal ? (
@@ -223,9 +232,9 @@ function LiveClaim({ seed }: { seed: string }) {
           </div>
         ) : state && !bal ? (
           <div className="space-y-3 text-sm text-zinc-400">
-            {!state.synced ? (
-              <p className="rounded-xl border border-cyan-400/20 bg-cyan-400/[0.05] p-3 text-cyan-100">The AnomaPay indexer is still scanning for this link{state.syncDelay ? " (" + state.syncDelay.toLocaleString() + " blocks to go)" : ""}. This page retries every 10 seconds.</p>
-            ) : (
+            {rateLimited ? null : !state.synced ? (
+              <p className="rounded-xl border border-cyan-400/20 bg-cyan-400/[0.05] p-3 text-cyan-100">The AnomaPay indexer is still scanning for this link{state.syncDelay && state.syncDelay <= 1_000_000 ? " (" + state.syncDelay.toLocaleString() + " blocks to go)" : ""}. This page retries every 10 seconds.</p>
+            ) : rateLimited ? null : (
               <p className="rounded-xl border border-white/10 bg-black/30 p-3">Nothing to claim on this link. It was already claimed, or the creator&apos;s funding transaction has not settled yet.</p>
             )}
             <Button variant="secondary" onClick={() => void load()} disabled={loading}>{loading ? "Checking…" : "Check again"}</Button>

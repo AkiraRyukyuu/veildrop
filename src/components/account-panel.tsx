@@ -5,7 +5,7 @@ import type { TokenRegistry } from "@anomaorg/anoma-app-sdk";
 import { useApp } from "./app-state";
 import { Badge, Button, Card, CardTitle, CopyButton, Dot, ErrorBox, ProgressSteps, TxLink, cn, inputCls } from "./ui";
 import { IconRefresh, IconShield, IconWallet } from "./icons";
-import { giveawayTokens, submitAndWait, type ProgressStatus } from "@/lib/anoma";
+import { giveawayTokens, indexerSyncLabel, submitAndWait, type ProgressStatus } from "@/lib/anoma";
 import { approvePermit2, buildShieldParameters, erc20Balance, permit2Allowance } from "@/lib/wallet";
 import { formatUnits, parseUnits, shortAddr } from "@/lib/encoding";
 import { fakeTxHash, simulateProving } from "@/lib/store";
@@ -147,7 +147,7 @@ function LiveAccount() {
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500">
           <Button variant="secondary" size="sm" onClick={() => void refreshShielded()} disabled={shieldedLoading}><IconRefresh className={cn("h-3.5 w-3.5", shieldedLoading && "animate-spin")} />{shieldedLoading ? "Refreshing" : "Refresh"}</Button>
-          {shielded && !shielded.synced ? <Badge tone="amber">Indexer scanning{shielded.syncDelay ? " · " + shielded.syncDelay.toLocaleString() + " blocks" : ""}</Badge> : null}
+          {shielded && !shielded.synced ? <Badge tone="amber">{indexerSyncLabel(shielded.syncDelay)}</Badge> : null}
           {shielded?.synced ? <Badge tone="green"><Dot tone="green" />Indexer synced</Badge> : null}
         </div>
         <ErrorBox>{shieldedError}</ErrorBox>

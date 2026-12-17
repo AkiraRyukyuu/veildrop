@@ -113,8 +113,27 @@ export async function publicKeysOf(keyring: UserKeyring): Promise<UserPublicKeys
 const discoverySecret = (k: UserKeyring) => bytesToHex(k.discoveryKeyPair.privateKey);
 
 /** Registers the keyring's discovery key with Galileo so it can route encrypted resources to it. */
+export const isRateLimited = (e: unknown) => (e as { status?: number } | null)?.status === 429;
+const sleepMs = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Registers the keyring's discovery key with Galileo so it can route encrypted resources to it. Retries HTTP 429 with backoff (3s, 6s). */
 export async function registerDiscoveryKey(k: UserKeyring) {
-  await indexer.addKey(bytesToHex(k.discoveryKeyPair.publicKey), discoverySecret(k));
+  const waits = [3000, 6000];
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await indexer.addKey(bytesToHex(k.discoveryKeyPair.publicKey), discoverySecret(k));
+      return;
+    } catch (e) {
+      if (!isRateLimited(e) || attempt >= waits.length) throw e;
+      await sleepMs(waits[attempt]);
+    }
+  }
+}
+
+/** Human label for the indexer badge. Brand-new keys briefly report a delay counted from block 0 (huge number). */
+export function indexerSyncLabel(syncDelay: number | null | undefined): string {
+  if (!syncDelay || syncDelay > 1_000_000) return "Indexer syncing";
+  return "Indexer scanning · " + syncDelay.toLocaleString() + " blocks";
 }
 
 export async function bscSyncStatus(k: UserKeyring) {
@@ -136,8 +155,17 @@ async function fetchIndexerResources(k: UserKeyring) {
   } catch (e) {
     const status = (e as { status?: number }).status;
     if (status === 401 || status === 404) {
+      // Only register when the indexer says it doesn't know this key yet.
       await registerDiscoveryKey(k);
-      return await indexer.tags(discoverySecret(k));
+      for (let attempt = 0; ; attempt++) {
+        try { return await indexer.tags(discoverySecret(k)); }
+        catch (e2) {
+          // Right after registration the key can briefly still answer 401 while Galileo picks it up.
+          const st = (e2 as { status?: number }).status;
+          if ((st === 401 || st === 404) && attempt < 5) { await sleepMs(2000); continue; }
+          throw e2;
+        }
+      }
     }
     throw e;
   }

@@ -7,7 +7,7 @@ import { Badge, Button, Card, CardTitle, Dot, ErrorBox, ProgressSteps, SecurityW
 import { IconCheck, IconEnvelope, IconGift, IconLock, IconPlus, IconSpark, IconX } from "./icons";
 import { WinnerLinks } from "./winner-links";
 import {
-  buildTransfer, claimNullifierFor, giveawayTokens, keyringFromSeed, payAddressOf, publicKeysOf, registerDiscoveryKey, submitAndWait, type ProgressStatus,
+  buildTransfer, claimNullifierFor, giveawayTokens, keyringFromSeed, payAddressOf, publicKeysOf, submitAndWait, type ProgressStatus,
 } from "@/lib/anoma";
 import { encodeSeed, formatUnits, parseUnits, randomSeed } from "@/lib/encoding";
 import { fakeTxHash, simulateProving, type Giveaway, type WinnerLink } from "@/lib/store";
@@ -68,8 +68,8 @@ export function CreateGiveaway() {
       };
       if (mode === "preview") { setPrepared({ giveaway: base, parameters: null, fee: 0n }); return; }
 
-      // Live: register each one-time discovery key so Galileo indexes the winner's encrypted note.
-      await Promise.all(claimKeyrings.map((k) => registerDiscoveryKey(k)));
+      // Winner discovery keys are NOT registered here: each claim page registers its own key on demand
+      // (fetchIndexerResources -> /tags 401/404 -> /add_key), so creating a giveaway never hits Galileo's /add_key rate limit.
       const receivers = await Promise.all(claimKeyrings.map(async (k, i) => ({ type: "AnomaAddress" as const, userPublicKeys: await publicKeysOf(k), quantity: amounts[i] })));
       const { parameters, fee } = await buildTransfer({ chain: chain!, sender: keyring!, resources: shielded!.resources, token: token as TokenRegistry, receivers });
       for (let i = 0; i < winners.length; i++) winners[i].claimNullifier = await claimNullifierFor(parameters, claimKeyrings[i]);

@@ -8,7 +8,6 @@ import {
   fetchShieldedState,
   getBscChain,
   keyringFromSignature,
-  registerDiscoveryKey,
   type LiveChain,
   type ShieldedState,
 } from "@/lib/anoma";
@@ -118,7 +117,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const sdk = await loadSdk();
     setKeyring(kr);
     setPayAddress(sdk.getPayAddressFromKeyring(kr));
-    registerDiscoveryKey(kr).catch(() => {});
+    // No unconditional /add_key here: refreshShielded -> fetchShieldedState registers the key only if /tags returns 401/404.
   }, []);
 
   // Restore the session (same shielded account) after a page reload without re-signing.
