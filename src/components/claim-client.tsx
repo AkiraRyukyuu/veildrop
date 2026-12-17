@@ -93,10 +93,7 @@ function Receipt({ amount, dest, destination, tx, simulated, onCelebrate }: { am
       <div aria-hidden className="h-1 bg-gradient-to-r from-emerald-400 via-[#F3BA2F] to-cyan-300" />
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
         <p className={cn("flex items-center gap-2 font-display text-lg font-semibold", simulated ? "text-amber-100" : "text-emerald-200")}><span aria-hidden>🎉</span><span className="bg-gradient-to-r from-emerald-200 via-[#FFE6A3] to-cyan-200 bg-clip-text text-transparent">Congrats! Prize Claimed ✓</span></p>
-        <span className="flex shrink-0 items-center gap-2">
-          {onCelebrate ? <button onClick={onCelebrate} className="whitespace-nowrap rounded-full border border-[#F7CF6A]/40 bg-[#F3BA2F]/10 px-2.5 py-1 text-[11px] font-semibold text-[#FFE6A3] transition hover:bg-[#F3BA2F]/20">Celebrate again 🎉</button> : null}
-          <span className="hidden font-mono text-[10px] uppercase tracking-[0.2em] text-zinc-500 sm:inline">Privacy receipt{simulated ? " · simulated" : ""}</span>
-        </span>
+        <span className="shrink-0 font-mono text-[10px] uppercase tracking-[0.2em] text-zinc-500">Privacy receipt{simulated ? " · simulated" : ""}</span>
       </div>
       <div className="vd-perf mx-4" />
       <dl className="space-y-2.5 px-4 py-4 text-sm">
@@ -110,6 +107,11 @@ function Receipt({ amount, dest, destination, tx, simulated, onCelebrate }: { am
           <dt className="text-zinc-400">Transaction</dt>
           <dd><TxLink hash={tx} simulated={simulated} /></dd>
         </div>
+        {onCelebrate ? (
+          <div className="pt-1">
+            <button onClick={onCelebrate} className="whitespace-nowrap rounded-full border border-[#F7CF6A]/40 bg-[#F3BA2F]/10 px-3 py-1.5 text-xs font-semibold text-[#FFE6A3] transition hover:bg-[#F3BA2F]/20">Celebrate again 🎉</button>
+          </div>
+        ) : null}
       </dl>
     </div>
   );
